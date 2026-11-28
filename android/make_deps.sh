@@ -24,8 +24,8 @@ export CMAKE_POLICY_VERSION_MINIMUM=3.5
 check_error()
 {
     if [ $? -gt 0 ]; then
-        echo "Error ocurred."
-        exit
+        echo "Native dependency build failed." >&2
+        exit 1
     fi
 }
 
@@ -313,8 +313,12 @@ build_deps()
                 -DSPIRV_HEADERS_SKIP_INSTALL=1 -DSPIRV_HEADERS_SKIP_EXAMPLES=1 \
                 -DSKIP_SPIRV_TOOLS_INSTALL=1 -DSPIRV_SKIP_TESTS=1              \
                 -DSPIRV_SKIP_EXECUTABLES=1 -DENABLE_GLSLANG_BINARIES=0         \
-                -DENABLE_CTEST=0 &&
-        make -j $(($(nproc) + 1))
+                -DENABLE_CTEST=0
+        check_error
+
+        make -j $(($(nproc) + 1)) shaderc_combined
+        check_error
+
         # Strip debug symbol to make app bundle smaller
         llvm-strip --strip-debug "$DIRNAME/deps-$ARCH_OPTION/shaderc/libshaderc/libshaderc_combined.a"
         check_error
