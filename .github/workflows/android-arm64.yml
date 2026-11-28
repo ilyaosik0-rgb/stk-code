@@ -2,6 +2,11 @@ name: Build Android ARM64
 
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-arm64.yml'
 
 permissions:
   contents: read
@@ -57,7 +62,11 @@ jobs:
         run: |
           cd android
           sed -i '/echo "Error ocurred\."/ {n;s/exit$/exit 1/;}' make_deps.sh make.sh
-          bash make_deps.sh
+          set -o pipefail
+          bash make_deps.sh 2>&1 | tee "$RUNNER_TEMP/native-build.log" || {
+            tail -80 "$RUNNER_TEMP/native-build.log" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
           test -f deps-arm64-v8a/mesa.stamp
 
       - name: Build APK
