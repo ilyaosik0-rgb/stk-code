@@ -1,0 +1,75 @@
+name: Build Android ARM64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    env:
+      COMPILE_ARCH: aarch64
+      BUILD_TYPE: debug
+      STK_NDK_VERSION: '28.1.13356709'
+      STK_TARGET_ANDROID_SDK: '35'
+      BUILD_TOOLS_VER: '35.0.0'
+      PROJECT_VERSION: git
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build ccache autoconf automake flex bison imagemagick vorbis-tools pngquant advancecomp libjpeg-turbo-progs optipng subversion python3-venv pkg-config libtool gettext
+          python3 -m venv "$RUNNER_TEMP/stk-venv"
+          "$RUNNER_TEMP/stk-venv/bin/pip" install meson mako packaging pyyaml ply
+          echo "$RUNNER_TEMP/stk-venv/bin" >> "$GITHUB_PATH"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.1.13356709"
+          echo "SDK_PATH=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "NDK_PATH=$ANDROID_HOME/ndk" >> "$GITHUB_ENV"
+
+      - name: Download dependencies
+        run: |
+          curl -fL --retry 3 https://github.com/supertuxkart/dependencies/releases/download/preview/dependencies-android-src.tar.xz -o "$RUNNER_TEMP/deps.tar.xz"
+          tar -xf "$RUNNER_TEMP/deps.tar.xz" -C lib
+          test -d lib/freetype
+          test -d lib/sdl2
+
+      - name: Prepare assets
+        run: |
+          svn checkout --non-interactive https://svn.code.sf.net/p/supertuxkart/code/stk-assets ../stk-assets
+          cd android
+          TEXTURE_SIZE=512 bash generate_assets.sh
+          test -f assets/data/supertuxkart.git
+
+      - name: Build native dependencies
+        run: |
+          cd android
+          sed -i '/echo "Error ocurred\."/ {n;s/exit$/exit 1/;}' make_deps.sh make.sh
+          bash make_deps.sh
+          test -f deps-arm64-v8a/mesa.stamp
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          sed -i 's/SuperTuxKart Debug/SuperTuxKart Mobile Edition/' make.sh
+          bash make.sh
+
+          test -n "$(find build/outputs/apk -type f -name '*.apk' -print -quit)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperTuxKart-Mobile-ARM64
+          path: android/build/outputs/apk/**/*.apk
+          if-no-files-found: error
