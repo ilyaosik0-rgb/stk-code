@@ -36,7 +36,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build ccache autoconf automake flex bison imagemagick vorbis-tools pngquant advancecomp libjpeg-turbo-progs optipng subversion python3-venv pkg-config libtool gettext
+          sudo apt-get install -y build-essential cmake ninja-build ccache glslang-tools autoconf automake flex bison imagemagick vorbis-tools pngquant advancecomp libjpeg-turbo-progs optipng subversion python3-venv pkg-config libtool gettext
           python3 -m venv "$RUNNER_TEMP/stk-venv"
           "$RUNNER_TEMP/stk-venv/bin/pip" install meson mako packaging pyyaml ply
           echo "$RUNNER_TEMP/stk-venv/bin" >> "$GITHUB_PATH"
@@ -51,13 +51,6 @@ jobs:
           test -d lib/freetype
           test -d lib/sdl2
 
-      - name: Prepare assets
-        run: |
-          svn checkout --non-interactive https://svn.code.sf.net/p/supertuxkart/code/stk-assets ../stk-assets
-          cd android
-          TEXTURE_SIZE=512 bash generate_assets.sh
-          test -f assets/data/supertuxkart.git
-
       - name: Build native dependencies
         run: |
           cd android
@@ -65,9 +58,23 @@ jobs:
           set -o pipefail
           bash make_deps.sh 2>&1 | tee "$RUNNER_TEMP/native-build.log" || {
             tail -80 "$RUNNER_TEMP/native-build.log" >> "$GITHUB_STEP_SUMMARY"
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+          lines = Path(os.environ['RUNNER_TEMP'], 'native-build.log').read_text(errors='replace').splitlines()
+          tail = '\n'.join(lines[-35:])[-8000:]
+          print('::error title=Native build::' + tail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
             exit 1
           }
           test -f deps-arm64-v8a/mesa.stamp
+
+      - name: Prepare assets
+        run: |
+          svn checkout --non-interactive https://svn.code.sf.net/p/supertuxkart/code/stk-assets ../stk-assets
+          cd android
+          TEXTURE_SIZE=512 bash generate_assets.sh
+          test -f assets/data/supertuxkart.git
 
       - name: Build APK
         run: |
