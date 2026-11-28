@@ -304,7 +304,7 @@ build_deps()
             check_error
             touch "$DIRNAME/deps-$ARCH_OPTION/shaderc-deps.stamp"
         fi
-        
+        sed -i '/set(GLSLANG_ENABLE_INSTALL .*SKIP_GLSLANG_INSTALL/s@set(GLSLANG_ENABLE_INSTALL .*@set(GLSLANG_ENABLE_INSTALL OFF)@' third_party/CMakeLists.txt
         cmake . -DCMAKE_TOOLCHAIN_FILE=../../../cmake/Toolchain-android.cmake  \
                 -DHOST=$HOST -DARCH=$ARCH -DCMAKE_C_FLAGS="-fpic -O3"          \
                 -DCMAKE_CXX_FLAGS="-fpic -O3" -DSHADERC_SKIP_INSTALL=1         \
