@@ -387,18 +387,23 @@ build_deps()
             echo "Compiling $ARCH_OPTION libadrenotools"
             mkdir -p "$DIRNAME/deps-$ARCH_OPTION/libadrenotools"
             mkdir -p "$DIRNAME/mesa/arm64-v8a"
-            git clone "$DIRNAME/../lib/libadrenotools" "$DIRNAME/deps-$ARCH_OPTION/libadrenotools"
-
-            cd "$DIRNAME/deps-$ARCH_OPTION/libadrenotools"
-            git submodule update --init
-            cmake . -DCMAKE_TOOLCHAIN_FILE=../../../cmake/Toolchain-android.cmake \
-                    -DHOST=$HOST -DARCH=$ARCH -DCMAKE_C_FLAGS="-fpic -O3 -g"      \
-                    -DCMAKE_CXX_FLAGS="-fpic -O3 -g"                              \
-                    -DCMAKE_SHARED_LINKER_FLAGS="-static-libstdc++ -static-libgcc"
-            make -j $(($(nproc) + 1))
-            check_error
-            cp "$DIRNAME/deps-$ARCH_OPTION/libadrenotools/src/hook/libhook_impl.so" "$DIRNAME/mesa/arm64-v8a"
-            cp "$DIRNAME/deps-$ARCH_OPTION/libadrenotools/src/hook/libmain_hook.so" "$DIRNAME/mesa/arm64-v8a"
+            cd "$DIRNAME/deps-$ARCH_OPTION/libadrenotools" || exit 1
+            if [ ! -d .git ]; then
+                if [ -e "$DIRNAME/../lib/libadrenotools/.git" ]; then
+                    git clone "$DIRNAME/../lib/libadrenotools" . || exit 1
+                else
+                    # The Android source archive omits Git metadata and nested submodules.
+                    git init -q || exit 1
+                    git fetch --depth=1 https://github.com/bylaws/libadrenotools.git 8fae8ce254dfc1344527e05301e43f37dea2df80 || exit 1
+                    git checkout --detach FETCH_HEAD || exit 1
+                fi
+            fi
+            git submodule update --init --recursive || exit 1
+            cmake . -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" \
+                    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 \
+                    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=RelWithDebInfo || exit 1
+            cmake --build . --parallel "$(nproc)" || exit 1
+            cp src/hook/libhook_impl.so src/hook/libmain_hook.so "$DIRNAME/mesa/arm64-v8a/" || exit 1
             touch "$DIRNAME/deps-$ARCH_OPTION/libadrenotools.stamp"
         fi
 
